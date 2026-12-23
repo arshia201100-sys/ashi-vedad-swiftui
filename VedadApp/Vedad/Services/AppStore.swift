@@ -257,7 +257,7 @@ final class AppStore: ObservableObject {
         case .pending:
             route = .lobby
         case .approved:
-            route = .main
+            route = .lobby
         }
     }
 
