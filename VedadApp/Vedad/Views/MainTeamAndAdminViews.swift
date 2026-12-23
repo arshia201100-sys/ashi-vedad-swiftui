@@ -1,342 +1,264 @@
 import SwiftUI
-import PhotosUI
 
-struct MainTabShellView: View {
+struct MainTeamAndAdminViews: View {
     @EnvironmentObject private var store: AppStore
+    @State private var selectedTab: Int = 0
 
-    var body: some View {
-        let l10n = store.l10n
+    private var l10n: L10n { store.l10n }
 
-        TabView {
-            TeamHomeView()
-                .tabItem { Label(l10n.tabTeam, systemImage: "shield.lefthanded.filled") }
-
-            MembersView()
-                .tabItem { Label(l10n.tabMembers, systemImage: "person.3.fill") }
-
-            ProfileSettingsView()
-                .tabItem { Label(l10n.tabProfile, systemImage: "person.crop.circle") }
-
-            if store.canManageTeamsAndUsers {
-                AdminPanelView()
-                    .tabItem { Label(l10n.tabAdmin, systemImage: "slider.horizontal.3") }
-            }
-        }
-        .tint(store.currentUser?.accentColor ?? .red)
+    private var teamUsers: [AppUser] {
+        guard let team = store.currentTeam else { return [] }
+        return store.users.filter { $0.teamId == team.id }
     }
-}
 
-struct TeamHomeView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var showTeamBio = false
-    @State private var draftMessage = ""
-    @State private var isAnnouncement = false
-
-    var teamMessages: [TeamMessage] {
+    private var teamMessages: [TeamMessage] {
         guard let team = store.currentTeam else { return [] }
         return store.messages.filter { $0.teamId == team.id }
     }
 
     var body: some View {
-        let l10n = store.l10n
-
-        NavigationStack {
-            VStack(spacing: 12) {
-                if let team = store.currentTeam {
-                    Button {
-                        showTeamBio = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            AvatarView(data: team.avatarData, title: team.name, size: 52, accent: store.currentUser?.accentColor ?? .red)
-                            VStack(alignment: .leading) {
-                                Text(team.name).font(.headline)
-                                Text(l10n.approvedMembersCount(store.users.filter { $0.teamId == team.id && $0.status == .approved }.count))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "info.circle")
-                        }
-                        .padding()
-                        .glassSurface(accent: store.currentUser?.accentColor ?? .red)
-                    }
-                    .buttonStyle(.plain)
-                    .sheet(isPresented: $showTeamBio) {
-                        VStack(spacing: 14) {
-                            Text(team.name).font(.title2.bold())
-                            Text(team.bio).multilineTextAlignment(.center)
-                        }
-                        .padding()
-                        .presentationDetents([.medium])
-                    }
+        TabView(selection: $selectedTab) {
+            teamHomeTab
+                .tabItem {
+                    Label(l10n.teamTab, systemImage: "shield.lefthanded.filled")
                 }
+                .tag(0)
 
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(teamMessages) { msg in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(msg.senderName).font(.subheadline.bold())
-                                    if msg.senderVerified { VerifiedBadge() }
-                                    if !msg.senderRank.isEmpty {
-                                        Text(msg.senderRank)
-                                            .font(.caption2.bold())
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 2)
-                                            .background(Color.red.opacity(0.22), in: Capsule())
-                                    }
-                                    if msg.isAnnouncement {
-                                        Text(l10n.announcement)
-                                            .font(.caption2.bold())
-                                            .foregroundStyle(.yellow)
-                                    }
-                                }
-                                Text(msg.text)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                            .glassSurface(radius: 16, accent: msg.isAnnouncement ? .yellow : .red)
-                        }
-                    }
+            membersTab
+                .tabItem {
+                    Label(l10n.membersTab, systemImage: "person.3.fill")
                 }
+                .tag(1)
 
-                if store.canManageTeamsAndUsers {
-                    HStack(spacing: 8) {
-                        Toggle(isOn: $isAnnouncement) {
-                            Text(l10n.announcement).font(.caption)
-                        }
-                        .toggleStyle(.button)
-                        .tint(.yellow)
-
-                        TextField(l10n.messagePlaceholder, text: $draftMessage)
-                            .padding(10)
-                            .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
-
-                        Button {
-                            store.postMessage(text: draftMessage, isAnnouncement: isAnnouncement)
-                            draftMessage = ""
-                        } label: {
-                            Image(systemName: "paperplane.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(store.currentUser?.accentColor ?? .red)
-                    }
+            settingsTab
+                .tabItem {
+                    Label(l10n.settingsTab, systemImage: "gearshape.fill")
                 }
+                .tag(2)
+
+            if store.canManageTeamsAndUsers {
+                adminTab
+                    .tabItem {
+                        Label(l10n.adminTab, systemImage: "slider.horizontal.3")
+                    }
+                    .tag(3)
             }
-            .padding()
-            .navigationTitle(l10n.teamEnvironment)
         }
     }
-}
 
-struct MembersView: View {
-    @EnvironmentObject private var store: AppStore
-
-    var teamMembers: [AppUser] {
-        guard let team = store.currentTeam else { return [] }
-        return store.users.filter { $0.teamId == team.id && $0.status == .approved }
+    private var teamHomeTab: some View {
+        TeamChatAndBoardView(
+            team: store.currentTeam,
+            messages: teamMessages,
+            canManage: store.canManageTeamsAndUsers
+        )
     }
 
-    var body: some View {
-        let l10n = store.l10n
-
+    private var membersTab: some View {
         NavigationStack {
-            List(teamMembers) { member in
-                HStack(spacing: 12) {
-                    AvatarView(data: member.avatarData, title: member.displayName, size: 44, accent: member.accentColor)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Text(member.displayName).font(.headline)
-                            if member.effectiveVerified { VerifiedBadge() }
-                            if !member.customRank.isEmpty {
-                                Text(member.customRank)
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(member.accentColor.opacity(0.2), in: Capsule())
-                            }
+            List(teamUsers, id: \.id) { member in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(member.displayName)
+                            .font(.headline)
+                        if member.isVerified {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(.blue)
                         }
-                        Text("@\(member.username) • \(member.bio)")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        Text(member.customRank)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Text(member.lastSeen, style: .time)
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Text("@\(member.username)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .navigationTitle(l10n.membersTitle(teamMembers.count))
+            .navigationTitle(l10n.membersTab)
         }
     }
-}
 
-struct ProfileSettingsView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var displayName = ""
-    @State private var username = ""
-    @State private var bio = ""
-    @State private var password = ""
-    @State private var accentColor: Color = .red
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var avatarData: Data?
-
-    var body: some View {
-        let l10n = store.l10n
-
+    private var settingsTab: some View {
         NavigationStack {
             Form {
-                Section(l10n.sectionProfile) {
-                    HStack {
-                        PhotosPicker(selection: $pickerItem, matching: .images) {
-                            AvatarView(data: avatarData, title: displayName.isEmpty ? "U" : displayName, size: 64, accent: accentColor)
-                        }
-                        VStack(alignment: .leading) {
-                            TextField(l10n.nameField, text: $displayName)
-                            TextField(l10n.username, text: $username)
-                            TextField(l10n.bioField, text: $bio)
-                        }
-                    }
-                    SecureField(l10n.newPasswordOptional, text: $password)
-                    ColorPicker(l10n.profileAccent, selection: $accentColor)
-                }
+                Section(l10n.appearanceSection) {
+                    Toggle(l10n.darkMode, isOn: Binding(
+                        get: { store.isDarkMode },
+                        set: { _ in store.toggleDarkMode() }
+                    ))
 
-                Section(l10n.sectionPrefs) {
-                    Toggle(l10n.darkMode, isOn: $store.isDarkMode)
-                    Toggle(l10n.notifications, isOn: $store.notificationsEnabled)
-                    Picker(l10n.language, selection: Binding(
+                    Picker(selection: Binding(
                         get: { store.language },
                         set: { store.setLanguage($0) }
-                    )) {
-                        ForEach(AppLanguage.allCases) { lang in
+                    ), label: Text(l10n.language)) {
+                        ForEach(AppLanguage.allCases, id: \.self) { lang in
                             Text(lang.title).tag(lang)
                         }
                     }
+
+                    Toggle(l10n.notifications, isOn: $store.notificationsEnabled)
                 }
 
-                Section(l10n.sectionVerified) {
-                    if store.currentUser?.effectiveVerified == true {
-                        Label(l10n.alreadyVerified, systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(.blue)
-                    } else if store.currentUser?.verificationRequested == true {
-                        Text(l10n.verifySent)
-                    } else {
-                        Button(l10n.requestVerify) {
-                            store.requestVerification()
-                        }
-                    }
+                Section(l10n.serverSection) {
+                    Text(store.vpsBaseURL)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
                 }
 
                 Section {
-                    Button(l10n.saveChanges) {
-                        store.updateProfile(
-                            displayName: displayName,
-                            username: username,
-                            bio: bio,
-                            password: password,
-                            accentColor: accentColor,
-                            avatarData: avatarData
-                        )
-                    }
-                    Button(l10n.logoutShort, role: .destructive) {
+                    Button(role: .destructive) {
                         store.logout()
+                    } label: {
+                        Text(l10n.logout)
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .navigationTitle(l10n.profileTitle)
-            .onAppear {
-                if let u = store.currentUser {
-                    displayName = u.displayName
-                    username = u.username
-                    bio = u.bio
-                    accentColor = u.accentColor
-                    avatarData = u.avatarData
+            .navigationTitle(l10n.settingsTab)
+        }
+    }
+
+    private var adminTab: some View {
+        NavigationStack {
+            List {
+                Section(l10n.teamsSection) {
+                    ForEach(store.teams.indices, id: \.self) { idx in
+                        let team = store.teams[idx]
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField(l10n.teamName, text: Binding(
+                                get: { store.teams[idx].name },
+                                set: { store.teams[idx].name = $0 }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+
+                            TextField(l10n.inviteCode, text: Binding(
+                                get: { store.teams[idx].inviteCode },
+                                set: { store.teams[idx].inviteCode = $0.uppercased() }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+
+                            Button(l10n.saveTeam) {
+                                store.updateTeam(
+                                    teamId: team.id,
+                                    name: store.teams[idx].name,
+                                    bio: store.teams[idx].bio,
+                                    inviteCode: store.teams[idx].inviteCode
+                                )
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section(l10n.usersSection) {
+                    ForEach(store.users, id: \.id) { user in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(user.displayName)
+                                Text("@\(user.username) • \(user.status.rawValue)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if user.status != .banned {
+                                Button(l10n.ban) {
+                                    store.moderateUser(userId: user.id, action: "ban")
+                                }
+                                .buttonStyle(.bordered)
+                            } else {
+                                Button(l10n.unban) {
+                                    store.moderateUser(userId: user.id, action: "unban")
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
                 }
             }
-            .onChange(of: pickerItem) { _, item in
-                Task { avatarData = try? await item?.loadTransferable(type: Data.self) }
-            }
+            .navigationTitle(l10n.adminTab)
         }
     }
 }
 
-struct AdminPanelView: View {
+private struct TeamChatAndBoardView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var rankDrafts: [UUID: String] = [:]
+    let team: Team?
+    let messages: [TeamMessage]
+    let canManage: Bool
+
+    @State private var draftText: String = ""
+    @State private var isAnnouncement: Bool = false
+
+    private var l10n: L10n { store.l10n }
 
     var body: some View {
-        let l10n = store.l10n
-
         NavigationStack {
-            List {
-                Section(l10n.sectionTeams) {
-                    ForEach($store.teams) { $team in
-                        VStack(alignment: .leading, spacing: 6) {
-                            TextField(l10n.teamName, text: $team.name)
-                            TextField(l10n.teamBio, text: $team.bio)
-                            TextField(l10n.inviteCodeField, text: $team.inviteCode)
-                                .textInputAutocapitalization(.characters)
-                            Button(l10n.saveTeam) {
-                                store.updateTeam(id: team.id, name: team.name, bio: team.bio, inviteCode: team.inviteCode, avatarData: team.avatarData)
-                            }
+            VStack(spacing: 0) {
+                if let team {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(team.name)
+                            .font(.title3.bold())
+                        Text(team.bio)
                             .font(.caption)
-                        }
+                            .foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(.ultraThinMaterial)
                 }
 
-                Section(l10n.sectionUsers) {
-                    ForEach(store.users) { user in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(user.displayName).bold()
-                                if user.effectiveVerified { VerifiedBadge() }
-                                Spacer()
-                                Text(l10n.roleTitle(user.role)).font(.caption).foregroundStyle(.secondary)
-                            }
-
-                            if user.status == .pending {
-                                Button(l10n.approveMember) { store.approveUser(user.id) }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(.green)
-                            }
-
-                            if user.verificationRequested {
-                                Button(l10n.approveVerify) { store.approveVerification(user.id, approve: true) }
-                                    .tint(.blue)
-                            }
-
-                            HStack {
-                                TextField(l10n.customRankPlaceholder, text: Binding(
-                                    get: { rankDrafts[user.id] ?? user.customRank },
-                                    set: { rankDrafts[user.id] = $0 }
-                                ))
-                                Button(l10n.setRank) {
-                                    store.setCustomRank(userId: user.id, rank: rankDrafts[user.id] ?? "")
-                                }
-                            }
-
-                            HStack {
-                                if user.status == .banned {
-                                    Button(l10n.unban) { store.setBan(userId: user.id, banned: false) }
-                                        .tint(.green)
-                                } else if user.role != .owner {
-                                    Button(l10n.ban, role: .destructive) { store.setBan(userId: user.id, banned: true) }
-                                }
-
-                                if store.isOwner && user.role != .owner {
-                                    if user.role == .admin {
-                                        Button(l10n.demoteAdmin) { store.demoteAdmin(userId: user.id) }
-                                    } else {
-                                        Button(l10n.promoteAdmin) { store.promoteToAdmin(userId: user.id) }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(messages, id: \.id) { msg in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(msg.senderName)
+                                        .font(.caption.bold())
+                                    if msg.isAnnouncement {
+                                        Text(l10n.announcementBadge)
+                                            .font(.caption2)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(.red.opacity(0.2))
+                                            .clipShape(Capsule())
                                     }
+                                    Spacer()
+                                    Text(msg.senderRank)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                 }
+                                Text(msg.text)
+                                    .font(.body)
                             }
-                            .font(.caption)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.secondary.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
+                    .padding()
                 }
+
+                VStack(spacing: 8) {
+                    if canManage {
+                        Toggle(l10n.sendAsAnnouncement, isOn: $isAnnouncement)
+                            .font(.caption)
+                    }
+                    HStack {
+                        TextField(l10n.messagePlaceholder, text: $draftText)
+                            .textFieldStyle(.roundedBorder)
+                        Button(l10n.send) {
+                            store.postMessage(text: draftText, isAnnouncement: isAnnouncement)
+                            draftText = ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding()
+                .background(.ultraThinMaterial)
             }
-            .scrollContentBackground(.hidden)
-            .navigationTitle(l10n.adminTitle)
+            .navigationTitle(l10n.teamTab)
         }
     }
 }
