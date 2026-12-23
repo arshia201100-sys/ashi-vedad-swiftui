@@ -1,21 +1,46 @@
 name: Vedad
+
 options:
   bundleIdPrefix: com.vedad
   deploymentTarget:
     iOS: "17.0"
+  createIntermediateGroups: true
+  xcodeVersion: "16.0"
+
 targets:
   Vedad:
     type: application
     platform: iOS
     sources:
-      - Vedad
+      - path: Vedad
+        excludes:
+          - Info.plist
+    info:
+      path: Vedad/Info.plist
+      properties:
+        CFBundleDisplayName: Vedad
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleLocalizations:
+          - fa
+          - en
+        CFBundleAllowMixedLocalizations: true
+        NSPhotoLibraryUsageDescription: "Allow access to select profile and team avatars."
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.vedad.app
-      MARKETING_VERSION: "1.0.0"
-      CURRENT_PROJECT_VERSION: "1"
-      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
-      INFOPLIST_KEY_UILaunchScreen_Generation: true
-      INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-      CODE_SIGNING_ALLOWED: "NO"
-      CODE_SIGNING_REQUIRED: "NO"
-      CODE_SIGN_IDENTITY: ""
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vedad.app
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.9"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
