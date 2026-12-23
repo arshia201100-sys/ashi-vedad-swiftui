@@ -14,8 +14,9 @@ final class AppStore: ObservableObject {
     @Published var messages: [TeamMessage] = []
     @Published var currentUser: AppUser?
     @Published var alertMessage: String?
+    @Published var isAuthenticating: Bool = false
 
-    private let storageKey = "vedad_store_mock_v1"
+    private let storageKey = "vedad_store_mock_v2"
     private var syncTask: Task<Void, Never>?
 
     var l10n: L10n { L10n(lang: language) }
@@ -35,12 +36,16 @@ final class AppStore: ObservableObject {
     }
 
     func setLanguage(_ newLanguage: AppLanguage) {
-        language = newLanguage
+        withAnimation(.easeInOut(duration: 0.2)) {
+            language = newLanguage
+        }
         saveData()
     }
 
     func toggleDarkMode() {
-        isDarkMode.toggle()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isDarkMode.toggle()
+        }
         saveData()
     }
 
@@ -77,58 +82,84 @@ final class AppStore: ObservableObject {
 
     func login(username: String, password: String) {
         let clean = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if let existing = users.first(where: { $0.username.lowercased() == clean }) {
-            currentUser = existing
-            routeForUser(existing)
-            saveData()
+        guard !clean.isEmpty else {
+            alertMessage = language == .fa ? "نام کاربری را وارد کن." : "Enter a username."
             return
         }
-        let role: UserRole = (clean == "owner") ? .owner : .member
-        let user = AppUser(
-            id: UUID(),
-            username: clean.isEmpty ? "member" : clean,
-            password: password,
-            displayName: clean == "owner" ? "Vedad Owner" : username,
-            bio: "",
-            avatarData: nil,
-            accentHex: "FF2A4B",
-            isVerified: role == .owner,
-            verificationRequested: false,
-            role: role,
-            status: .approved,
-            customRank: role == .owner ? "Founder" : "Member",
-            teamId: teams.first?.id ?? 1,
-            lastSeen: Date()
-        )
-        users.append(user)
-        currentUser = user
-        routeForUser(user)
-        saveData()
+
+        isAuthenticating = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 550_000_000)
+
+            if let existing = users.first(where: { $0.username.lowercased() == clean }) {
+                currentUser = existing
+                routeForUser(existing)
+                isAuthenticating = false
+                saveData()
+                return
+            }
+
+            let isOwner = (clean == "owner")
+            let role: UserRole = isOwner ? .owner : .member
+            let user = AppUser(
+                id: UUID(),
+                username: clean,
+                password: password,
+                displayName: isOwner ? "Vedad Owner" : username.trimmingCharacters(in: .whitespaces),
+                bio: isOwner ? "مالک اصلی مجموعه Vedad" : "",
+                avatarData: nil,
+                accentHex: "FF2A4B",
+                isVerified: isOwner,
+                verificationRequested: false,
+                role: role,
+                status: .approved,
+                customRank: isOwner ? "Founder" : "Member",
+                teamId: teams.first?.id ?? 1,
+                lastSeen: Date()
+            )
+            users.append(user)
+            currentUser = user
+            routeForUser(user)
+            isAuthenticating = false
+            saveData()
+        }
     }
 
     func submitJoinRequest(inviteCode: String, displayName: String, username: String, password: String, bio: String) {
-        let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let teamId = teams.first(where: { $0.inviteCode.uppercased() == code })?.id ?? 1
-        let user = AppUser(
-            id: UUID(),
-            username: username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            password: password,
-            displayName: displayName.isEmpty ? "User" : displayName,
-            bio: bio,
-            avatarData: nil,
-            accentHex: "FF2A4B",
-            isVerified: false,
-            verificationRequested: false,
-            role: .member,
-            status: .pending,
-            customRank: "New",
-            teamId: teamId,
-            lastSeen: Date()
-        )
-        users.append(user)
-        currentUser = user
-        route = .auth
-        saveData()
+        let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !cleanUser.isEmpty else {
+            alertMessage = language == .fa ? "نام کاربری را وارد کن." : "Enter a username."
+            return
+        }
+
+        isAuthenticating = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 550_000_000)
+
+            let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            let teamId = teams.first(where: { $0.inviteCode.uppercased() == code })?.id ?? 1
+            let user = AppUser(
+                id: UUID(),
+                username: cleanUser,
+                password: password,
+                displayName: displayName.isEmpty ? cleanUser : displayName,
+                bio: bio,
+                avatarData: nil,
+                accentHex: "FF2A4B",
+                isVerified: false,
+                verificationRequested: false,
+                role: .member,
+                status: .pending,
+                customRank: "New",
+                teamId: teamId,
+                lastSeen: Date()
+            )
+            users.append(user)
+            currentUser = user
+            routeForUser(user)
+            isAuthenticating = false
+            saveData()
+        }
     }
 
     func logout() {
@@ -223,8 +254,10 @@ final class AppStore: ObservableObject {
         switch user.status {
         case .banned:
             route = .banned
-        case .pending, .approved:
-            route = .auth
+        case .pending:
+            route = .lobby
+        case .approved:
+            route = .main
         }
     }
 
