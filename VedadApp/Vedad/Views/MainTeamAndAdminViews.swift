@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct MainTeamAndAdminViews: View {
+struct MainTabShellView: View {
     @EnvironmentObject private var store: AppStore
     @State private var selectedTab: Int = 0
 
@@ -18,11 +18,15 @@ struct MainTeamAndAdminViews: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            teamHomeTab
-                .tabItem {
-                    Label(l10n.teamTab, systemImage: "shield.lefthanded.filled")
-                }
-                .tag(0)
+            TeamChatAndBoardView(
+                team: store.currentTeam,
+                messages: teamMessages,
+                canManage: store.canManageTeamsAndUsers
+            )
+            .tabItem {
+                Label(l10n.teamTab, systemImage: "shield.lefthanded.filled")
+            }
+            .tag(0)
 
             membersTab
                 .tabItem {
@@ -44,14 +48,6 @@ struct MainTeamAndAdminViews: View {
                     .tag(3)
             }
         }
-    }
-
-    private var teamHomeTab: some View {
-        TeamChatAndBoardView(
-            team: store.currentTeam,
-            messages: teamMessages,
-            canManage: store.canManageTeamsAndUsers
-        )
     }
 
     private var membersTab: some View {
@@ -88,10 +84,10 @@ struct MainTeamAndAdminViews: View {
                         set: { _ in store.toggleDarkMode() }
                     ))
 
-                    Picker(selection: Binding(
+                    Picker(l10n.language, selection: Binding(
                         get: { store.language },
                         set: { store.setLanguage($0) }
-                    ), label: Text(l10n.language)) {
+                    )) {
                         ForEach(AppLanguage.allCases, id: \.self) { lang in
                             Text(lang.title).tag(lang)
                         }
@@ -122,8 +118,7 @@ struct MainTeamAndAdminViews: View {
         NavigationStack {
             List {
                 Section(l10n.teamsSection) {
-                    ForEach(store.teams.indices, id: \.self) { idx in
-                        let team = store.teams[idx]
+                    ForEach(Array(store.teams.enumerated()), id: \.element.id) { idx, team in
                         VStack(alignment: .leading, spacing: 8) {
                             TextField(l10n.teamName, text: Binding(
                                 get: { store.teams[idx].name },
