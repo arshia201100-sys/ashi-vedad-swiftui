@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AVFoundation
 
 enum AppRoute: String, Codable {
     case splash
@@ -29,12 +30,26 @@ enum UserStatus: String, Codable, CaseIterable {
     case banned
 }
 
+enum ChannelKind: String, Codable, CaseIterable {
+    case announcements
+    case chat
+}
+
+struct TeamChannel: Identifiable, Codable, Equatable {
+    let id: UUID
+    var title: String
+    var kind: ChannelKind
+    var isLockedForMembers: Bool
+}
+
 struct Team: Identifiable, Codable, Equatable {
     let id: Int
     var name: String
     var bio: String
     var inviteCode: String
     var avatarData: Data?
+    var channels: [TeamChannel]
+    var activeChannelId: UUID
 }
 
 struct AppUser: Identifiable, Codable, Equatable {
@@ -54,16 +69,27 @@ struct AppUser: Identifiable, Codable, Equatable {
     var lastSeen: Date
 }
 
+enum MessageKind: String, Codable {
+    case text
+    case image
+    case voice
+}
+
 struct TeamMessage: Identifiable, Codable, Equatable {
     let id: UUID
     let teamId: Int
+    let channelId: UUID
     let senderId: UUID
     let senderName: String
     let senderRole: UserRole
     let senderVerified: Bool
     let senderRank: String
     let isAnnouncement: Bool
+    let kind: MessageKind
     let text: String
+    let imageData: Data?
+    let voiceFileName: String?
+    let voiceDuration: TimeInterval
     let createdAt: Date
 }
 
@@ -89,7 +115,7 @@ struct L10n {
             : "Your request is pending review by an admin or owner."
     }
 
-    var chatTab: String { isFA ? "چت تیم" : "Chat" }
+    var chatTab: String { isFA ? "تیم" : "Team" }
     var membersTab: String { isFA ? "اعضا" : "Members" }
     var profileTab: String { isFA ? "پروفایل" : "Profile" }
     var adminTab: String { isFA ? "مدیریت" : "Admin" }
@@ -112,18 +138,124 @@ struct L10n {
     var promoteAdmin: String { isFA ? "ارتقا به ادمین" : "Promote Admin" }
     var demoteAdmin: String { isFA ? "عزل ادمین" : "Demote Admin" }
     var setRank: String { isFA ? "ثبت رنک" : "Save Rank" }
-    var rankPlaceholder: String { isFA ? "رنک دلخواه (مثلاً Sniper)" : "Custom rank" }
+    var rankPlaceholder: String { isFA ? "رنک دلخواه" : "Custom rank" }
     var ban: String { isFA ? "بن" : "Ban" }
     var unban: String { isFA ? "رفع بن" : "Unban" }
 
     var announcement: String { isFA ? "اطلاعیه" : "Notice" }
     var sendAsAnnouncement: String { isFA ? "ارسال به عنوان اطلاعیه" : "Post as announcement" }
+    var lockChannel: String { isFA ? "بستن گپ برای اعضا" : "Lock for members" }
+    var unlockChannel: String { isFA ? "باز کردن گپ" : "Unlock chat" }
+    var channelLockedBanner: String {
+        isFA
+            ? "این کانال توسط ادمین قفل شده است؛ فقط ادمین و اونر می‌توانند پیام، عکس یا ویس بفرستند."
+            : "This channel is locked for members. Only admins and owner can post."
+    }
+    var newChannelTitle: String { isFA ? "نام کانال جدید" : "New channel name" }
+    var addAnnouncementChannel: String { isFA ? "افزودن کانال اطلاعیه" : "Add Notice Channel" }
     var messagePlaceholder: String { isFA ? "پیام..." : "Message..." }
     var send: String { isFA ? "ارسال" : "Send" }
     var logout: String { isFA ? "خروج از حساب" : "Log Out" }
     var darkMode: String { isFA ? "حالت تیره" : "Dark Mode" }
     var bannedTitle: String { isFA ? "حساب شما مسدود شد" : "Account Banned" }
     var bannedDesc: String { isFA ? "دسترسی شما توسط مدیریت محدود شده است." : "Access restricted by management." }
+}
+
+@MainActor
+final class VoiceRecorderManager: NSObject, ObservableObject {
+    @Published var isRecording = false
+    @Published var elapsed: TimeInterval = 0
+    @Published var playingMessageId: UUID?
+
+    private var recorder: AVAudioRecorder?
+    private var player: AVAudioPlayer?
+    private var timer: Timer?
+    private var currentFileName: String?
+
+    static var voiceDirectory: URL {
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = base.appendingPathComponent("VedadVoices", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    func toggleRecording(onFinish: @escaping (String, TimeInterval) -> Void) {
+        if isRecording {
+            stopRecording(onFinish: onFinish)
+        } else {
+            startRecording()
+        }
+    }
+
+    private func startRecording() {
+        let session = AVAudioSession.sharedInstance()
+        session.requestRecordPermission { [weak self] granted in
+            Task { @MainActor in
+                guard let self, granted else { return }
+                do {
+                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+                    try session.setActive(true)
+                    let fileName = "voice_\(UUID().uuidString).m4a"
+                    let url = Self.voiceDirectory.appendingPathComponent(fileName)
+                    let settings: [String: Any] = [
+                        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                        AVSampleRateKey: 24000,
+                        AVNumberOfChannelsKey: 1,
+                        AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+                    ]
+                    let rec = try AVAudioRecorder(url: url, settings: settings)
+                    rec.record()
+                    self.recorder = rec
+                    self.currentFileName = fileName
+                    self.isRecording = true
+                    self.elapsed = 0
+                    self.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+                        Task { @MainActor in
+                            self?.elapsed += 0.2
+                        }
+                    }
+                } catch {
+                    self.isRecording = false
+                }
+            }
+        }
+    }
+
+    private func stopRecording(onFinish: @escaping (String, TimeInterval) -> Void) {
+        timer?.invalidate()
+        timer = nil
+        let duration = max(0.5, elapsed)
+        let fileName = currentFileName
+        recorder?.stop()
+        recorder = nil
+        isRecording = false
+        elapsed = 0
+        if let fileName {
+            onFinish(fileName, duration)
+        }
+    }
+
+    func togglePlay(messageId: UUID, fileName: String?) {
+        if playingMessageId == messageId {
+            player?.stop()
+            playingMessageId = nil
+            return
+        }
+        guard let fileName else { return }
+        let url = Self.voiceDirectory.appendingPathComponent(fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let p = try AVAudioPlayer(contentsOf: url)
+            p.prepareToPlay()
+            p.play()
+            player = p
+            playingMessageId = messageId
+        } catch {
+            playingMessageId = nil
+        }
+    }
 }
 
 @MainActor
@@ -140,12 +272,17 @@ final class AppStore: ObservableObject {
     @Published var alertMessage: String?
     @Published var isAuthenticating: Bool = false
 
-    private let storageKey = "vedad_tg_store_v1"
+    private let storageKey = "vedad_tg_store_v2"
     var l10n: L10n { L10n(lang: language) }
 
     var currentTeam: Team? {
         guard let teamId = currentUser?.teamId else { return teams.first }
         return teams.first(where: { $0.id == teamId }) ?? teams.first
+    }
+
+    var activeChannel: TeamChannel? {
+        guard let team = currentTeam else { return nil }
+        return team.channels.first(where: { $0.id == team.activeChannelId }) ?? team.channels.first
     }
 
     var isOwner: Bool { currentUser?.role == .owner }
@@ -154,13 +291,14 @@ final class AppStore: ObservableObject {
         return role == .owner || role == .admin
     }
 
-    var pendingUsers: [AppUser] {
-        users.filter { $0.status == .pending }
+    var canCurrentUserPostInActiveChannel: Bool {
+        guard let user = currentUser, user.status == .approved else { return false }
+        if isAdminOrOwner { return true }
+        return !(activeChannel?.isLockedForMembers ?? false)
     }
 
-    var verificationQueue: [AppUser] {
-        users.filter { $0.verificationRequested && !$0.isVerified }
-    }
+    var pendingUsers: [AppUser] { users.filter { $0.status == .pending } }
+    var verificationQueue: [AppUser] { users.filter { $0.verificationRequested && !$0.isVerified } }
 
     init() {
         loadOrSeed()
@@ -288,6 +426,30 @@ final class AppStore: ObservableObject {
         save()
     }
 
+    func selectChannel(teamId: Int, channelId: UUID) {
+        guard let idx = teams.firstIndex(where: { $0.id == teamId }) else { return }
+        teams[idx].activeChannelId = channelId
+        save()
+    }
+
+    func toggleChannelLock(teamId: Int, channelId: UUID) {
+        guard isAdminOrOwner,
+              let tIdx = teams.firstIndex(where: { $0.id == teamId }),
+              let cIdx = teams[tIdx].channels.firstIndex(where: { $0.id == channelId }) else { return }
+        teams[tIdx].channels[cIdx].isLockedForMembers.toggle()
+        save()
+    }
+
+    func addAnnouncementChannel(teamId: Int, title: String) {
+        guard isAdminOrOwner, let idx = teams.firstIndex(where: { $0.id == teamId }) else { return }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let ch = TeamChannel(id: UUID(), title: trimmed, kind: .announcements, isLockedForMembers: true)
+        teams[idx].channels.append(ch)
+        teams[idx].activeChannelId = ch.id
+        save()
+    }
+
     func updateMyProfile(displayName: String, bio: String, accentHex: String, avatarData: Data?) {
         guard var me = currentUser, let idx = users.firstIndex(where: { $0.id == me.id }) else { return }
         me.displayName = displayName.trimmingCharacters(in: .whitespaces).isEmpty ? me.displayName : displayName
@@ -367,19 +529,48 @@ final class AppStore: ObservableObject {
         save()
     }
 
-    func sendMessage(text: String, isAnnouncement: Bool = false) {
+    func sendTextMessage(text: String, isAnnouncement: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let me = currentUser, me.status == .approved else { return }
+        guard !trimmed.isEmpty else { return }
+        appendMessage(kind: .text, text: trimmed, imageData: nil, voiceFileName: nil, voiceDuration: 0, isAnnouncement: isAnnouncement)
+    }
+
+    func sendImageMessage(imageData: Data, caption: String = "", isAnnouncement: Bool = false) {
+        appendMessage(kind: .image, text: caption, imageData: imageData, voiceFileName: nil, voiceDuration: 0, isAnnouncement: isAnnouncement)
+    }
+
+    func sendVoiceMessage(fileName: String, duration: TimeInterval, isAnnouncement: Bool = false) {
+        appendMessage(kind: .voice, text: "", imageData: nil, voiceFileName: fileName, voiceDuration: duration, isAnnouncement: isAnnouncement)
+    }
+
+    private func appendMessage(
+        kind: MessageKind,
+        text: String,
+        imageData: Data?,
+        voiceFileName: String?,
+        voiceDuration: TimeInterval,
+        isAnnouncement: Bool
+    ) {
+        guard canCurrentUserPostInActiveChannel,
+              let me = currentUser,
+              let team = currentTeam,
+              let channel = activeChannel else { return }
+
         let msg = TeamMessage(
             id: UUID(),
-            teamId: me.teamId,
+            teamId: team.id,
+            channelId: channel.id,
             senderId: me.id,
             senderName: me.displayName,
             senderRole: me.role,
             senderVerified: me.isVerified,
             senderRank: me.customRank,
-            isAnnouncement: isAnnouncement && isAdminOrOwner,
-            text: trimmed,
+            isAnnouncement: (isAnnouncement || channel.kind == .announcements) && isAdminOrOwner,
+            kind: kind,
+            text: text,
+            imageData: imageData,
+            voiceFileName: voiceFileName,
+            voiceDuration: voiceDuration,
             createdAt: Date()
         )
         messages.append(msg)
@@ -413,9 +604,14 @@ final class AppStore: ObservableObject {
             return
         }
 
+        let ch1Notices = TeamChannel(id: UUID(), title: "اطلاعیه‌ها", kind: .announcements, isLockedForMembers: true)
+        let ch1Chat = TeamChannel(id: UUID(), title: "گپ عمومی", kind: .chat, isLockedForMembers: false)
+        let ch2Notices = TeamChannel(id: UUID(), title: "اطلاعیه‌ها", kind: .announcements, isLockedForMembers: true)
+        let ch2Chat = TeamChannel(id: UUID(), title: "گپ عملیات", kind: .chat, isLockedForMembers: false)
+
         teams = [
-            Team(id: 1, name: "Vedad Telegram HQ", bio: "کانال و چت رسمی تیم Vedad", inviteCode: "VEDAD1", avatarData: nil),
-            Team(id: 2, name: "Vedad Recon", bio: "واحد عملیات و هماهنگی", inviteCode: "VEDAD2", avatarData: nil)
+            Team(id: 1, name: "Vedad HQ", bio: "کانال و گپ رسمی تیم", inviteCode: "VEDAD1", avatarData: nil, channels: [ch1Notices, ch1Chat], activeChannelId: ch1Chat.id),
+            Team(id: 2, name: "Vedad Recon", bio: "واحد عملیات و هماهنگی", inviteCode: "VEDAD2", avatarData: nil, channels: [ch2Notices, ch2Chat], activeChannelId: ch2Chat.id)
         ]
 
         let owner = AppUser(
@@ -423,14 +619,14 @@ final class AppStore: ObservableObject {
             username: "owner",
             password: "123",
             displayName: "Vedad Owner",
-            bio: "مالک اصلی مجموعه",
+            bio: "Founder & Owner",
             avatarData: nil,
             accentHex: "2AABEE",
             isVerified: true,
             verificationRequested: false,
             role: .owner,
             status: .approved,
-            customRank: "Founder",
+            customRank: "Owner",
             teamId: 1,
             lastSeen: Date()
         )
@@ -439,13 +635,18 @@ final class AppStore: ObservableObject {
             TeamMessage(
                 id: UUID(),
                 teamId: 1,
+                channelId: ch1Notices.id,
                 senderId: owner.id,
                 senderName: owner.displayName,
                 senderRole: .owner,
                 senderVerified: true,
-                senderRank: "Founder",
+                senderRank: "Owner",
                 isAnnouncement: true,
-                text: "خوش اومدید به فضای تیمی Vedad. درخواست‌های عضویت و تیک آبی در پنل مدیریت بررسی می‌شن.",
+                kind: .text,
+                text: "کانال اطلاعیه‌های Vedad HQ فعال است.",
+                imageData: nil,
+                voiceFileName: nil,
+                voiceDuration: 0,
                 createdAt: Date()
             )
         ]
