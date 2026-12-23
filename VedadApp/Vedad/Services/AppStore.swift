@@ -20,8 +20,28 @@ final class AppStore: ObservableObject {
 
     var l10n: L10n { L10n(lang: language) }
 
+    var currentTeam: Team? {
+        let teamId = currentUser?.teamId ?? teams.first?.id ?? 1
+        return teams.first(where: { $0.id == teamId }) ?? teams.first
+    }
+
+    var canManageTeamsAndUsers: Bool {
+        guard let role = currentUser?.role else { return false }
+        return role == .owner || role == .admin
+    }
+
     init() {
         loadSeedData()
+    }
+
+    func setLanguage(_ newLanguage: AppLanguage) {
+        language = newLanguage
+        saveData()
+    }
+
+    func toggleDarkMode() {
+        isDarkMode.toggle()
+        saveData()
     }
 
     func finishSplash() {
