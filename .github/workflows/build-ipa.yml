@@ -5,9 +5,13 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+defaults:
+  run:
+    working-directory: VedadApp
+
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -41,4 +45,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Vedad-iOS-IPA
-          path: Vedad.ipa
+          path: VedadApp/Vedad.ipa
