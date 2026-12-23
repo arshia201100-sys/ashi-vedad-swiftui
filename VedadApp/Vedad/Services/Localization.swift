@@ -1,48 +1,67 @@
+import Foundation
 import SwiftUI
 
-extension L10n {
-    private var isFA: Bool {
-        String(describing: self).lowercased().contains("fa")
+enum AppLanguage: String, CaseIterable, Codable, Identifiable {
+    case fa
+    case en
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fa: return "فارسی"
+        case .en: return "English"
+        }
     }
+}
 
-    var teamTab: String { "تیم" }
-    var membersTab: String { "اعضا" }
-    var settingsTab: String { "تنظیمات" }
-    var adminTab: String { "مدیریت" }
+struct L10n {
+    let lang: AppLanguage
 
-    var appearanceSection: String { "ظاهر و زبان" }
-    var serverSection: String { "سرور" }
-    var teamsSection: String { "تیم‌ها" }
-    var usersSection: String { "کاربران" }
+    private var isFA: Bool { lang == .fa }
 
-    var darkMode: String { "حالت تیره" }
-    var language: String { "زبان" }
-    var notifications: String { "اعلان‌ها" }
-    var logout: String { "خروج" }
+    var teamTab: String { isFA ? "تیم" : "Team" }
+    var membersTab: String { isFA ? "اعضا" : "Members" }
+    var settingsTab: String { isFA ? "تنظیمات" : "Settings" }
+    var adminTab: String { isFA ? "مدیریت" : "Admin" }
 
-    var teamName: String { "نام تیم" }
-    var inviteCode: String { "کد دعوت" }
-    var saveTeam: String { "ذخیره تیم" }
-    var ban: String { "بن" }
-    var unban: String { "رفع بن" }
+    var appearanceSection: String { isFA ? "ظاهر و زبان" : "Appearance" }
+    var serverSection: String { isFA ? "سرور" : "Server" }
+    var teamsSection: String { isFA ? "تیم‌ها" : "Teams" }
+    var usersSection: String { isFA ? "کاربران" : "Users" }
 
-    var announcementBadge: String { "اطلاعیه" }
-    var sendAsAnnouncement: String { "ارسال به عنوان اطلاعیه" }
-    var messagePlaceholder: String { "پیام بنویسید..." }
-    var send: String { "ارسال" }
+    var darkMode: String { isFA ? "حالت تیره" : "Dark Mode" }
+    var language: String { isFA ? "زبان" : "Language" }
+    var notifications: String { isFA ? "اعلان‌ها" : "Notifications" }
+    var logout: String { isFA ? "خروج" : "Logout" }
 
-    var login: String { "ورود" }
-    var joinRequest: String { "درخواست عضویت" }
-    var credentials: String { "اطلاعات ورود" }
-    var username: String { "نام کاربری" }
-    var password: String { "رمز عبور" }
-    var profileDetails: String { "مشخصات پروفایل" }
-    var displayName: String { "نام نمایشی" }
-    var bio: String { "بیو" }
-    var teamAccess: String { "دسترسی تیم" }
-    var enterTeamCode: String { "کد دعوت تیم را وارد کنید" }
-    var submitRequest: String { "ثبت درخواست" }
+    var teamName: String { isFA ? "نام تیم" : "Team Name" }
+    var inviteCode: String { isFA ? "کد دعوت" : "Invite Code" }
+    var saveTeam: String { isFA ? "ذخیره تیم" : "Save Team" }
+    var ban: String { isFA ? "بن" : "Ban" }
+    var unban: String { isFA ? "رفع بن" : "Unban" }
 
-    var bannedTitle: String { "حساب مسدود شد" }
-    var bannedSubtitle: String { "دسترسی شما توسط مدیریت محدود شده است." }
+    var announcementBadge: String { isFA ? "اطلاعیه" : "Notice" }
+    var sendAsAnnouncement: String { isFA ? "ارسال به عنوان اطلاعیه" : "Send as announcement" }
+    var messagePlaceholder: String { isFA ? "پیام بنویسید..." : "Write a message..." }
+    var send: String { isFA ? "ارسال" : "Send" }
+
+    var login: String { isFA ? "ورود" : "Login" }
+    var joinRequest: String { isFA ? "درخواست عضویت" : "Join Request" }
+    var credentials: String { isFA ? "اطلاعات ورود" : "Credentials" }
+    var username: String { isFA ? "نام کاربری" : "Username" }
+    var password: String { isFA ? "رمز عبور" : "Password" }
+    var profileDetails: String { isFA ? "مشخصات پروفایل" : "Profile Details" }
+    var displayName: String { isFA ? "نام نمایشی" : "Display Name" }
+    var bio: String { isFA ? "بیو" : "Bio" }
+    var teamAccess: String { isFA ? "دسترسی تیم" : "Team Access" }
+    var enterTeamCode: String { isFA ? "کد دعوت تیم را وارد کنید" : "Enter team invite code" }
+    var submitRequest: String { isFA ? "ثبت درخواست" : "Submit Request" }
+
+    var bannedTitle: String { isFA ? "حساب مسدود شد" : "Account Banned" }
+    var bannedSubtitle: String {
+        isFA
+            ? "دسترسی شما توسط مدیریت محدود شده است."
+            : "Your access has been restricted by management."
+    }
 }
