@@ -1,23 +1,6 @@
 import SwiftUI
 
-struct SplashAuthLobbyViews: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        switch store.route {
-        case .splash:
-            SplashScreenView()
-        case .auth:
-            AuthScreenView()
-        case .banned:
-            BannedScreenView()
-        default:
-            AuthScreenView()
-        }
-    }
-}
-
-private struct SplashScreenView: View {
+struct SplashView: View {
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
@@ -35,13 +18,13 @@ private struct SplashScreenView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
-            try? await Task.sleep(nanoseconds: 800_000_000)
+            try? await Task.sleep(nanoseconds: 700_000_000)
             store.finishSplash()
         }
     }
 }
 
-private struct AuthScreenView: View {
+struct AuthView: View {
     @EnvironmentObject private var store: AppStore
 
     @State private var isRegisterMode: Bool = false
@@ -91,8 +74,7 @@ private struct AuthScreenView: View {
                     }
 
                     Section(l10n.teamAccess) {
-                        let teamCodePrompt: String = l10n.enterTeamCode
-                        Text(teamCodePrompt)
+                        Text(l10n.enterTeamCode)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         TextField(l10n.inviteCode, text: $inviteCode)
@@ -125,7 +107,24 @@ private struct AuthScreenView: View {
     }
 }
 
-private struct BannedScreenView: View {
+struct LobbyView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+            Text("در انتظار تایید مدیریت...")
+                .font(.headline)
+            Button(store.l10n.logout) {
+                store.logout()
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
+    }
+}
+
+struct BannedView: View {
     @EnvironmentObject private var store: AppStore
 
     private var l10n: L10n { store.l10n }
