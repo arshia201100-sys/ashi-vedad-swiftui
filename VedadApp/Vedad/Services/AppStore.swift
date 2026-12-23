@@ -13,17 +13,15 @@ final class AppStore: ObservableObject {
     @Published var users: [AppUser] = []
     @Published var messages: [TeamMessage] = []
     @Published var currentUser: AppUser?
-
     @Published var alertMessage: String?
 
-    private let storageKey = "vedad_store_v2"
-    private lazy var vpsClient = VPSClient(baseURL: vpsBaseURL)
-    private var hasStartedLiveSync = false
+    private let storageKey = "vedad_store_mock_v1"
+    private var syncTask: Task<Void, Never>?
 
     var l10n: L10n { L10n(lang: language) }
 
     init() {
-        loadSeedOrSavedData()
+        loadSeedData()
     }
 
     func finishSplash() {
@@ -36,133 +34,197 @@ final class AppStore: ObservableObject {
     }
 
     func startLiveSync() {
-        vpsClient.updateBaseURL(vpsBaseURL)
-        guard !hasStartedLiveSync else {
-            Task { await syncFromVPS() }
-            return
-        }
-        hasStartedLiveSync = true
-
-        Task {
-            await syncFromVPS()
-            vpsClient.connectWebSocket { [weak self] eventType, payload in
-                guard let self else { return }
-                Task { @MainActor in
-                    await self.handleSocketEvent(type: eventType, payload: payload)
-                }
-            }
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            guard let self else { return }
+            await self.syncFromVPS()
         }
     }
 
     func syncFromVPS() async {
-        do {
-            let state = try await vpsClient.fetchState()
-            applyRemoteState(state)
+        guard let url = URL(string: "\(vpsBaseURL)/api/state") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 3
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let decoded = try? JSONDecoder().decode(MockStateDTO.self, from: data) else {
+            return
+        }
+        applyMockState(decoded)
+        saveData()
+    }
+
+    func login(username: String, password: String) {
+        let clean = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let existing = users.first(where: { $0.username.lowercased() == clean }) {
+            currentUser = existing
+            routeForUser(existing)
             saveData()
-        } catch {
-            // در صورت قطع موقت سرور، داده‌های کش‌شده محلی حفظ می‌شوند
+            return
         }
-    }
-
-    private func applyRemoteState(_ state: VPSStateResponse) {
-        let existingAvatars = Dictionary(
-            uniqueKeysWithValues: teams.compactMap { team in
-                team.avatarData.map { (team.id, $0) }
-            }
+        let role: UserRole = (clean == "owner") ? .owner : .member
+        let user = AppUser(
+            id: UUID(),
+            username: clean.isEmpty ? "member" : clean,
+            password: password,
+            displayName: clean == "owner" ? "Vedad Owner" : username,
+            bio: "",
+            avatarData: nil,
+            accentHex: "FF2A4B",
+            isVerified: role == .owner,
+            verificationRequested: false,
+            role: role,
+            status: .approved,
+            customRank: role == .owner ? "Founder" : "Member",
+            teamId: teams.first?.id ?? 1,
+            lastSeen: Date()
         )
-
-        teams = state.teams.map { dto in
-            Team(
-                id: dto.id,
-                name: dto.name,
-                bio: dto.bio,
-                inviteCode: dto.invite_code,
-                avatarData: existingAvatars[dto.id]
-            )
-        }
-
-        let formatter = ISO8601DateFormatter()
-        let prevCurrentId = currentUser?.id
-        let prevCurrentUsername = currentUser?.username
-
-        users = state.users.map { dto in
-            let role = UserRole(rawValue: dto.role) ?? .member
-            let status = UserStatus(rawValue: dto.status) ?? .pending
-            let existing = users.first(where: { $0.username.lowercased() == dto.username.lowercased() })
-            return AppUser(
-                id: existing?.id ?? UUID(),
-                username: dto.username,
-                password: existing?.password ?? "",
-                displayName: dto.display_name,
-                bio: dto.bio,
-                avatarData: existing?.avatarData,
-                accentHex: dto.accent_hex,
-                isVerified: dto.is_verified,
-                verificationRequested: dto.verification_requested,
-                role: role,
-                status: status,
-                customRank: dto.custom_rank,
-                teamId: dto.team_id,
-                lastSeen: formatter.date(from: dto.last_seen) ?? Date()
-            )
-        }
-
-        messages = state.messages.map { dto in
-            TeamMessage(
-                id: UUID(),
-                teamId: dto.team_id,
-                senderId: UUID(),
-                senderName: dto.sender_name,
-                senderRole: UserRole(rawValue: dto.sender_role) ?? .member,
-                senderVerified: dto.sender_verified,
-                senderRank: dto.sender_rank,
-                isAnnouncement: dto.is_announcement,
-                text: dto.text,
-                createdAt: formatter.date(from: dto.created_at) ?? Date()
-            )
-        }
-
-        if let id = prevCurrentId, let matched = users.first(where: { $0.id == id }) {
-            currentUser = matched
-            if route != .splash { routeForUser(matched) }
-        } else if let uname = prevCurrentUsername,
-                  let matched = users.first(where: { $0.username.lowercased() == uname.lowercased() }) {
-            currentUser = matched
-            if route != .splash { routeForUser(matched) }
-        }
+        users.append(user)
+        currentUser = user
+        routeForUser(user)
+        saveData()
     }
 
-    private func handleSocketEvent(type: String, payload: Data) async {
-        _ = payload
-        switch type {
-        case "user_created", "user_updated", "team_updated", "message_created":
-            await syncFromVPS()
+    func submitJoinRequest(inviteCode: String, displayName: String, username: String, password: String, bio: String) {
+        let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let teamId = teams.first(where: { $0.inviteCode.uppercased() == code })?.id ?? 1
+        let user = AppUser(
+            id: UUID(),
+            username: username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            password: password,
+            displayName: displayName.isEmpty ? "User" : displayName,
+            bio: bio,
+            avatarData: nil,
+            accentHex: "FF2A4B",
+            isVerified: false,
+            verificationRequested: false,
+            role: .member,
+            status: .pending,
+            customRank: "New",
+            teamId: teamId,
+            lastSeen: Date()
+        )
+        users.append(user)
+        currentUser = user
+        route = .pending
+        saveData()
+    }
+
+    func logout() {
+        currentUser = nil
+        route = .auth
+        saveData()
+    }
+
+    func updateProfile(displayName: String, username: String, bio: String, accentHex: String, avatarData: Data?) {
+        guard var user = currentUser else { return }
+        user.displayName = displayName
+        user.username = username
+        user.bio = bio
+        user.accentHex = accentHex
+        if let avatarData { user.avatarData = avatarData }
+        currentUser = user
+        if let idx = users.firstIndex(where: { $0.id == user.id }) {
+            users[idx] = user
+        }
+        saveData()
+    }
+
+    func requestVerification() {
+        guard var user = currentUser else { return }
+        user.verificationRequested = true
+        currentUser = user
+        if let idx = users.firstIndex(where: { $0.id == user.id }) {
+            users[idx] = user
+        }
+        saveData()
+    }
+
+    func updateTeam(teamId: Int, name: String, bio: String, inviteCode: String) {
+        guard let idx = teams.firstIndex(where: { $0.id == teamId }) else { return }
+        teams[idx].name = name
+        teams[idx].bio = bio
+        teams[idx].inviteCode = inviteCode.uppercased()
+        saveData()
+    }
+
+    func moderateUser(userId: UUID, action: String, customRank: String? = nil) {
+        guard let idx = users.firstIndex(where: { $0.id == userId }) else { return }
+        switch action {
+        case "approve", "unban":
+            users[idx].status = .approved
+        case "ban":
+            if users[idx].role != .owner { users[idx].status = .banned }
+        case "promote_admin":
+            users[idx].role = .admin
+            users[idx].isVerified = true
+            users[idx].status = .approved
+        case "demote_admin":
+            if users[idx].role != .owner { users[idx].role = .member }
+        case "verify_approve":
+            users[idx].isVerified = true
+            users[idx].verificationRequested = false
+        case "verify_reject":
+            users[idx].isVerified = false
+            users[idx].verificationRequested = false
+        case "set_rank":
+            users[idx].customRank = customRank ?? users[idx].customRank
         default:
             break
         }
+        if currentUser?.id == userId {
+            currentUser = users[idx]
+            routeForUser(users[idx])
+        }
+        saveData()
+    }
+
+    func postMessage(text: String, isAnnouncement: Bool = false) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let actor = currentUser else { return }
+        let msg = TeamMessage(
+            id: UUID(),
+            teamId: actor.teamId,
+            senderId: actor.id,
+            senderName: actor.displayName,
+            senderRole: actor.role,
+            senderVerified: actor.isVerified,
+            senderRank: actor.customRank,
+            isAnnouncement: isAnnouncement,
+            text: trimmed,
+            createdAt: Date()
+        )
+        messages.append(msg)
+        saveData()
     }
 
     private func routeForUser(_ user: AppUser) {
         switch user.status {
-        case .banned:
-            route = .banned
-        case .pending:
-            route = .pending
-        case .approved:
-            route = .home
+        case .banned: route = .banned
+        case .pending: route = .pending
+        case .approved: route = .home
         }
     }
 
-    private func loadSeedOrSavedData() {
+    private func applyMockState(_ dto: MockStateDTO) {
+        if !dto.teams.isEmpty {
+            teams = dto.teams.map {
+                Team(id: $0.id, name: $0.name, bio: $0.bio, inviteCode: $0.invite_code, avatarData: nil)
+            }
+        }
+    }
+
+    private func loadSeedData() {
         if let data = UserDefaults.standard.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode(Snapshot.self, from: data) {
-            isDarkMode = decoded.isDarkMode
-            notificationsEnabled = decoded.notificationsEnabled
-            language = decoded.language
-            teams = decoded.teams
-            users = decoded.users
-            messages = decoded.messages
-            currentUser = decoded.currentUser
+           let snap = try? JSONDecoder().decode(Snapshot.self, from: data) {
+            isDarkMode = snap.isDarkMode
+            notificationsEnabled = snap.notificationsEnabled
+            language = snap.language
+            teams = snap.teams
+            users = snap.users
+            messages = snap.messages
+            currentUser = snap.currentUser
             return
         }
 
@@ -171,10 +233,28 @@ final class AppStore: ObservableObject {
             Team(id: 2, name: "Vedad Ghost", bio: "واحد ویژه و تحلیل داده‌ها.", inviteCode: "VEDAD2", avatarData: nil),
             Team(id: 3, name: "Vedad Core", bio: "بخش فنی و زیرساخت.", inviteCode: "VEDAD3", avatarData: nil)
         ]
+
+        let owner = AppUser(
+            id: UUID(),
+            username: "owner",
+            password: "123",
+            displayName: "Vedad Owner",
+            bio: "مالک اصلی مجموعه Vedad",
+            avatarData: nil,
+            accentHex: "FF2A4B",
+            isVerified: true,
+            verificationRequested: false,
+            role: .owner,
+            status: .approved,
+            customRank: "Founder",
+            teamId: 1,
+            lastSeen: Date()
+        )
+        users = [owner]
     }
 
     private func saveData() {
-        let snapshot = Snapshot(
+        let snap = Snapshot(
             isDarkMode: isDarkMode,
             notificationsEnabled: notificationsEnabled,
             language: language,
@@ -183,7 +263,7 @@ final class AppStore: ObservableObject {
             messages: messages,
             currentUser: currentUser
         )
-        if let data = try? JSONEncoder().encode(snapshot) {
+        if let data = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
     }
@@ -196,5 +276,16 @@ final class AppStore: ObservableObject {
         let users: [AppUser]
         let messages: [TeamMessage]
         let currentUser: AppUser?
+    }
+
+    private struct MockStateDTO: Decodable {
+        let teams: [MockTeamDTO]
+    }
+
+    private struct MockTeamDTO: Decodable {
+        let id: Int
+        let name: String
+        let bio: String
+        let invite_code: String
     }
 }
