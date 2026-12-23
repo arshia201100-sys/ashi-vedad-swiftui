@@ -33,6 +33,11 @@ targets:
           - en
         CFBundleAllowMixedLocalizations: true
         NSPhotoLibraryUsageDescription: "Allow access to select profile and team avatars."
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            65.109.195.140:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vedad.app
