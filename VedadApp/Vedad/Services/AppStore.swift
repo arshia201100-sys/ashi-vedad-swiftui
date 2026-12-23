@@ -127,7 +127,7 @@ final class AppStore: ObservableObject {
         )
         users.append(user)
         currentUser = user
-        route = .pending
+        route = .auth
         saveData()
     }
 
@@ -221,9 +221,10 @@ final class AppStore: ObservableObject {
 
     private func routeForUser(_ user: AppUser) {
         switch user.status {
-        case .banned: route = .banned
-        case .pending: route = .pending
-        case .approved: route = .home
+        case .banned:
+            route = .banned
+        case .pending, .approved:
+            route = .auth
         }
     }
 
