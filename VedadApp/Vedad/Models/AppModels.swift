@@ -1,10 +1,12 @@
+import Foundation
 import SwiftUI
 import UIKit
 
-enum AppRoute: Equatable {
+enum AppRoute: String, Codable, Equatable {
     case splash
     case auth
     case lobby
+    case main
     case banned
     case teamHome
 }
@@ -15,10 +17,28 @@ enum UserRole: String, Codable, CaseIterable {
     case member
 }
 
-enum UserStatus: String, Codable {
+enum UserStatus: String, Codable, CaseIterable {
     case pending
     case approved
     case banned
+}
+
+enum ChannelKind: String, Codable, CaseIterable {
+    case announcements
+    case chat
+}
+
+enum MessageKind: String, Codable, Equatable {
+    case text
+    case image
+    case voice
+}
+
+struct TeamChannel: Identifiable, Codable, Equatable {
+    let id: UUID
+    var title: String
+    var kind: ChannelKind
+    var isLockedForMembers: Bool
 }
 
 struct Team: Identifiable, Codable, Equatable {
@@ -27,6 +47,8 @@ struct Team: Identifiable, Codable, Equatable {
     var bio: String
     var inviteCode: String
     var avatarData: Data?
+    var channels: [TeamChannel]
+    var activeChannelId: UUID
 }
 
 struct AppUser: Identifiable, Codable, Equatable {
@@ -57,13 +79,18 @@ struct AppUser: Identifiable, Codable, Equatable {
 struct TeamMessage: Identifiable, Codable, Equatable {
     let id: UUID
     let teamId: Int
+    let channelId: UUID
     let senderId: UUID
     let senderName: String
     let senderRole: UserRole
     let senderVerified: Bool
     let senderRank: String
     let isAnnouncement: Bool
+    let kind: MessageKind
     let text: String
+    let imageData: Data?
+    let voiceFileName: String?
+    let voiceDuration: TimeInterval
     let createdAt: Date
 }
 
