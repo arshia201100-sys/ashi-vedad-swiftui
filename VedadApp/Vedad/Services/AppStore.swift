@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -17,16 +18,31 @@ final class AppStore: ObservableObject {
 
     private let storageKey = "vedad_store_v2"
     private lazy var vpsClient = VPSClient(baseURL: vpsBaseURL)
+    private var hasStartedLiveSync = false
 
     var l10n: L10n { L10n(lang: language) }
 
     init() {
         loadSeedOrSavedData()
+    }
+
+    func finishSplash() {
+        if let user = currentUser {
+            routeForUser(user)
+        } else {
+            route = .auth
+        }
         startLiveSync()
     }
 
     func startLiveSync() {
         vpsClient.updateBaseURL(vpsBaseURL)
+        guard !hasStartedLiveSync else {
+            Task { await syncFromVPS() }
+            return
+        }
+        hasStartedLiveSync = true
+
         Task {
             await syncFromVPS()
             vpsClient.connectWebSocket { [weak self] eventType, payload in
@@ -44,12 +60,17 @@ final class AppStore: ObservableObject {
             applyRemoteState(state)
             saveData()
         } catch {
-            // در صورت قطع موقت سرور، داده‌های کش‌شده محلی باقی می‌مانند
+            // در صورت قطع موقت سرور، داده‌های کش‌شده محلی حفظ می‌شوند
         }
     }
 
     private func applyRemoteState(_ state: VPSStateResponse) {
-        let existingAvatars = Dictionary(uniqueKeysWithValues: teams.compactMap { t in t.avatarData.map { (t.id, $0) } })
+        let existingAvatars = Dictionary(
+            uniqueKeysWithValues: teams.compactMap { team in
+                team.avatarData.map { (team.id, $0) }
+            }
+        )
+
         teams = state.teams.map { dto in
             Team(
                 id: dto.id,
@@ -104,13 +125,15 @@ final class AppStore: ObservableObject {
         if let id = prevCurrentId, let matched = users.first(where: { $0.id == id }) {
             currentUser = matched
             if route != .splash { routeForUser(matched) }
-        } else if let uname = prevCurrentUsername, let matched = users.first(where: { $0.username.lowercased() == uname.lowercased() }) {
+        } else if let uname = prevCurrentUsername,
+                  let matched = users.first(where: { $0.username.lowercased() == uname.lowercased() }) {
             currentUser = matched
             if route != .splash { routeForUser(matched) }
         }
     }
 
     private func handleSocketEvent(type: String, payload: Data) async {
+        _ = payload
         switch type {
         case "user_created", "user_updated", "team_updated", "message_created":
             await syncFromVPS()
@@ -118,3 +141,60 @@ final class AppStore: ObservableObject {
             break
         }
     }
+
+    private func routeForUser(_ user: AppUser) {
+        switch user.status {
+        case .banned:
+            route = .banned
+        case .pending:
+            route = .pending
+        case .approved:
+            route = .home
+        }
+    }
+
+    private func loadSeedOrSavedData() {
+        if let data = UserDefaults.standard.data(forKey: storageKey),
+           let decoded = try? JSONDecoder().decode(Snapshot.self, from: data) {
+            isDarkMode = decoded.isDarkMode
+            notificationsEnabled = decoded.notificationsEnabled
+            language = decoded.language
+            teams = decoded.teams
+            users = decoded.users
+            messages = decoded.messages
+            currentUser = decoded.currentUser
+            return
+        }
+
+        teams = [
+            Team(id: 1, name: "Vedad Alpha", bio: "تیم اصلی عملیات و هماهنگی Vedad.", inviteCode: "VEDAD1", avatarData: nil),
+            Team(id: 2, name: "Vedad Ghost", bio: "واحد ویژه و تحلیل داده‌ها.", inviteCode: "VEDAD2", avatarData: nil),
+            Team(id: 3, name: "Vedad Core", bio: "بخش فنی و زیرساخت.", inviteCode: "VEDAD3", avatarData: nil)
+        ]
+    }
+
+    private func saveData() {
+        let snapshot = Snapshot(
+            isDarkMode: isDarkMode,
+            notificationsEnabled: notificationsEnabled,
+            language: language,
+            teams: teams,
+            users: users,
+            messages: messages,
+            currentUser: currentUser
+        )
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: storageKey)
+        }
+    }
+
+    private struct Snapshot: Codable {
+        let isDarkMode: Bool
+        let notificationsEnabled: Bool
+        let language: AppLanguage
+        let teams: [Team]
+        let users: [AppUser]
+        let messages: [TeamMessage]
+        let currentUser: AppUser?
+    }
+}
