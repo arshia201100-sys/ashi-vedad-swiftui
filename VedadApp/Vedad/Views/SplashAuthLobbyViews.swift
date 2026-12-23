@@ -1,5 +1,9 @@
 import SwiftUI
 
+private func hexColor(_ hex: String, fallback: Color = .white) -> Color {
+    Color(hex: hex) ?? fallback
+}
+
 struct SplashView: View {
     @EnvironmentObject private var store: AppStore
     @State private var pulse = false
@@ -13,7 +17,7 @@ struct SplashView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: [Color(hex: "FF2A4B").opacity(0.45), .clear],
+                                colors: [hexColor("FF2A4B", fallback: .red).opacity(0.45), .clear],
                                 center: .center,
                                 startRadius: 8,
                                 endRadius: 88
@@ -31,7 +35,7 @@ struct SplashView: View {
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
                                 .stroke(.white.opacity(0.28), lineWidth: 1)
                         )
-                        .shadow(color: Color(hex: "FF2A4B").opacity(0.4), radius: 24, y: 10)
+                        .shadow(color: hexColor("FF2A4B", fallback: .red).opacity(0.4), radius: 24, y: 10)
                 }
 
                 Text("VEDAD")
@@ -39,7 +43,7 @@ struct SplashView: View {
                     .tracking(7)
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [.white, Color(hex: "FFD6DC"), Color(hex: "FF4D6D")],
+                            colors: [.white, hexColor("FFD6DC", fallback: .pink), hexColor("FF4D6D", fallback: .red)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -79,17 +83,16 @@ struct AuthView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
-                    // Header با فونت سریف لوکس و نشان کریسمس
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
                             Image(systemName: "sparkles")
-                                .foregroundStyle(Color(hex: "FFB703"))
+                                .foregroundStyle(hexColor("FFB703", fallback: .yellow))
                             Text("WINTER EDITION")
                                 .font(.caption.weight(.bold))
                                 .tracking(3)
                                 .foregroundStyle(.white.opacity(0.75))
                             Image(systemName: "snowflake")
-                                .foregroundStyle(Color(hex: "8ECAE6"))
+                                .foregroundStyle(hexColor("8ECAE6", fallback: .cyan))
                         }
 
                         Text("VEDAD")
@@ -97,16 +100,15 @@ struct AuthView: View {
                             .tracking(6)
                             .foregroundStyle(
                                 LinearGradient(
-                                    colors: [.white, Color(hex: "FFE5EC"), Color(hex: "FF2A4B")],
+                                    colors: [.white, hexColor("FFE5EC", fallback: .pink), hexColor("FF2A4B", fallback: .red)],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
                             )
-                            .shadow(color: Color(hex: "FF2A4B").opacity(0.45), radius: 18, y: 6)
+                            .shadow(color: hexColor("FF2A4B", fallback: .red).opacity(0.45), radius: 18, y: 6)
                     }
                     .padding(.top, 28)
 
-                    // سوییچ زبان شیشه‌ای
                     GlassSegmentSwitch(
                         leftTitle: "فارسی",
                         rightTitle: "English",
@@ -115,7 +117,6 @@ struct AuthView: View {
                         store.setLanguage(right ? .en : .fa)
                     }
 
-                    // سوییچ ورود / درخواست عضویت
                     GlassSegmentSwitch(
                         leftTitle: l10n.login,
                         rightTitle: l10n.joinRequest,
@@ -126,7 +127,6 @@ struct AuthView: View {
                         }
                     }
 
-                    // کارت فرم گلس
                     VStack(spacing: 14) {
                         GlassInputField(
                             icon: "person.fill",
@@ -170,7 +170,6 @@ struct AuthView: View {
                     .padding(18)
                     .background(GlassCardSurface())
 
-                    // دکمه اصلی فول‌عرض با لودینگ کریسمسی
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         if isRegisterMode {
@@ -203,7 +202,11 @@ struct AuthView: View {
                         .frame(height: 54)
                         .background(
                             LinearGradient(
-                                colors: [Color(hex: "FF2A4B"), Color(hex: "C9184A"), Color(hex: "1B4332")],
+                                colors: [
+                                    hexColor("FF2A4B", fallback: .red),
+                                    hexColor("C9184A", fallback: .pink),
+                                    hexColor("1B4332", fallback: .green)
+                                ],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
@@ -211,13 +214,12 @@ struct AuthView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(Color(hex: "FFD166").opacity(0.45), lineWidth: 1)
+                                .stroke(hexColor("FFD166", fallback: .yellow).opacity(0.45), lineWidth: 1)
                         )
-                        .shadow(color: Color(hex: "FF2A4B").opacity(0.45), radius: 16, y: 8)
+                        .shadow(color: hexColor("FF2A4B", fallback: .red).opacity(0.45), radius: 16, y: 8)
                     }
                     .disabled(store.isAuthenticating)
 
-                    // دکمه سریع تست Owner
                     if !isRegisterMode {
                         Button {
                             username = "owner"
@@ -226,7 +228,7 @@ struct AuthView: View {
                         } label: {
                             Text(store.language == .fa ? "ورود سریع Owner" : "Quick Owner Login")
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color(hex: "FFD166"))
+                                .foregroundStyle(hexColor("FFD166", fallback: .yellow))
                         }
                         .disabled(store.isAuthenticating)
                     }
@@ -255,7 +257,7 @@ struct LobbyView: View {
                     store.logout()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(hex: "FF2A4B"))
+                .tint(hexColor("FF2A4B", fallback: .red))
             }
             .padding(28)
             .background(GlassCardSurface())
@@ -274,7 +276,7 @@ struct BannedView: View {
             VStack(spacing: 16) {
                 Image(systemName: "hand.raised.slash.fill")
                     .font(.system(size: 52))
-                    .foregroundStyle(Color(hex: "FF2A4B"))
+                    .foregroundStyle(hexColor("FF2A4B", fallback: .red))
                 Text(l10n.bannedTitle)
                     .font(.title2.bold())
                     .foregroundStyle(.white)
@@ -285,7 +287,7 @@ struct BannedView: View {
                     store.logout()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(hex: "FF2A4B"))
+                .tint(hexColor("FF2A4B", fallback: .red))
             }
             .padding(28)
             .background(GlassCardSurface())
@@ -294,8 +296,6 @@ struct BannedView: View {
     }
 }
 
-// MARK: - اجزای گلس و موشن کریسمسی
-
 private struct ChristmasGlassBackground: View {
     let pulse: Bool
 
@@ -303,9 +303,9 @@ private struct ChristmasGlassBackground: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(hex: "07080D"),
-                    Color(hex: "140B14"),
-                    Color(hex: "091915")
+                    hexColor("07080D", fallback: .black),
+                    hexColor("140B14", fallback: .black),
+                    hexColor("091915", fallback: .black)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -313,13 +313,13 @@ private struct ChristmasGlassBackground: View {
             .ignoresSafeArea()
 
             Circle()
-                .fill(Color(hex: "FF2A4B").opacity(pulse ? 0.24 : 0.14))
+                .fill(hexColor("FF2A4B", fallback: .red).opacity(pulse ? 0.24 : 0.14))
                 .frame(width: 320, height: 320)
                 .blur(radius: 75)
                 .offset(x: pulse ? -110 : -70, y: -230)
 
             Circle()
-                .fill(Color(hex: "2D6A4F").opacity(pulse ? 0.26 : 0.16))
+                .fill(hexColor("2D6A4F", fallback: .green).opacity(pulse ? 0.26 : 0.16))
                 .frame(width: 300, height: 300)
                 .blur(radius: 80)
                 .offset(x: pulse ? 120 : 80, y: 240)
@@ -373,7 +373,12 @@ private struct SexyChristmasLoader: View {
                     .trim(from: 0, to: 0.72)
                     .stroke(
                         AngularGradient(
-                            colors: [Color(hex: "FF2A4B"), Color(hex: "FFD166"), Color(hex: "52B788"), Color(hex: "FF2A4B")],
+                            colors: [
+                                hexColor("FF2A4B", fallback: .red),
+                                hexColor("FFD166", fallback: .yellow),
+                                hexColor("52B788", fallback: .green),
+                                hexColor("FF2A4B", fallback: .red)
+                            ],
                             center: .center
                         ),
                         style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
@@ -421,7 +426,10 @@ private struct GlassSegmentSwitch: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(
                                     LinearGradient(
-                                        colors: [Color(hex: "FF2A4B").opacity(0.85), Color(hex: "800F2F").opacity(0.85)],
+                                        colors: [
+                                            hexColor("FF2A4B", fallback: .red).opacity(0.85),
+                                            hexColor("800F2F", fallback: .pink).opacity(0.85)
+                                        ],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     )
@@ -442,7 +450,7 @@ private struct GlassInputField: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .foregroundStyle(Color(hex: "FF758F"))
+                .foregroundStyle(hexColor("FF758F", fallback: .pink))
                 .frame(width: 20)
 
             if isSecure {
@@ -478,24 +486,16 @@ private struct GlassCardSurface: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .stroke(
                         LinearGradient(
-                            colors: [.white.opacity(0.24), .white.opacity(0.06), Color(hex: "FFD166").opacity(0.2)],
+                            colors: [
+                                .white.opacity(0.24),
+                                .white.opacity(0.06),
+                                hexColor("FFD166", fallback: .yellow).opacity(0.2)
+                            ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         lineWidth: 1
                     )
             )
-    }
-}
-
-private extension Color {
-    init(hex: String) {
-        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        var int: UInt64 = 0
-        Scanner(string: cleaned).scanHexInt64(&int)
-        let r = Double((int >> 16) & 0xFF) / 255.0
-        let g = Double((int >> 8) & 0xFF) / 255.0
-        let b = Double(int & 0xFF) / 255.0
-        self.init(red: r, green: g, blue: b)
     }
 }
