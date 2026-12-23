@@ -2,165 +2,6 @@ import Foundation
 import SwiftUI
 import AVFoundation
 
-enum AppRoute: String, Codable {
-    case splash
-    case auth
-    case lobby
-    case main
-    case banned
-}
-
-enum AppLanguage: String, CaseIterable, Codable, Identifiable {
-    case fa
-    case en
-
-    var id: String { rawValue }
-    var title: String { self == .fa ? "فارسی" : "English" }
-}
-
-enum UserRole: String, Codable, CaseIterable {
-    case owner
-    case admin
-    case member
-}
-
-enum UserStatus: String, Codable, CaseIterable {
-    case pending
-    case approved
-    case banned
-}
-
-enum ChannelKind: String, Codable, CaseIterable {
-    case announcements
-    case chat
-}
-
-struct TeamChannel: Identifiable, Codable, Equatable {
-    let id: UUID
-    var title: String
-    var kind: ChannelKind
-    var isLockedForMembers: Bool
-}
-
-struct Team: Identifiable, Codable, Equatable {
-    let id: Int
-    var name: String
-    var bio: String
-    var inviteCode: String
-    var avatarData: Data?
-    var channels: [TeamChannel]
-    var activeChannelId: UUID
-}
-
-struct AppUser: Identifiable, Codable, Equatable {
-    let id: UUID
-    var username: String
-    var password: String
-    var displayName: String
-    var bio: String
-    var avatarData: Data?
-    var accentHex: String
-    var isVerified: Bool
-    var verificationRequested: Bool
-    var role: UserRole
-    var status: UserStatus
-    var customRank: String
-    var teamId: Int
-    var lastSeen: Date
-}
-
-enum MessageKind: String, Codable {
-    case text
-    case image
-    case voice
-}
-
-struct TeamMessage: Identifiable, Codable, Equatable {
-    let id: UUID
-    let teamId: Int
-    let channelId: UUID
-    let senderId: UUID
-    let senderName: String
-    let senderRole: UserRole
-    let senderVerified: Bool
-    let senderRank: String
-    let isAnnouncement: Bool
-    let kind: MessageKind
-    let text: String
-    let imageData: Data?
-    let voiceFileName: String?
-    let voiceDuration: TimeInterval
-    let createdAt: Date
-}
-
-struct L10n {
-    let lang: AppLanguage
-    private var isFA: Bool { lang == .fa }
-
-    var appName: String { "Vedad" }
-    var login: String { isFA ? "ورود" : "Login" }
-    var joinRequest: String { isFA ? "درخواست عضویت" : "Join Request" }
-    var username: String { isFA ? "نام کاربری" : "Username" }
-    var password: String { isFA ? "رمز عبور" : "Password" }
-    var displayName: String { isFA ? "نام نمایشی" : "Display Name" }
-    var bio: String { isFA ? "بیو" : "Bio" }
-    var inviteCode: String { isFA ? "کد دعوت تیم" : "Invite Code" }
-    var submitRequest: String { isFA ? "ارسال درخواست به ادمین" : "Send Join Request" }
-    var quickOwnerLogin: String { isFA ? "ورود سریع Owner" : "Quick Owner Login" }
-
-    var lobbyTitle: String { isFA ? "در انتظار تایید ادمین" : "Waiting for Admin Approval" }
-    var lobbyDesc: String {
-        isFA
-            ? "درخواست عضویت شما ثبت شد. تا زمان تایید توسط ادمین یا اونر، دسترسی به چت تیمی بسته است."
-            : "Your request is pending review by an admin or owner."
-    }
-
-    var chatTab: String { isFA ? "تیم" : "Team" }
-    var membersTab: String { isFA ? "اعضا" : "Members" }
-    var profileTab: String { isFA ? "پروفایل" : "Profile" }
-    var adminTab: String { isFA ? "مدیریت" : "Admin" }
-
-    var teamName: String { isFA ? "نام تیم" : "Team Name" }
-    var teamBio: String { isFA ? "توضیحات تیم" : "Team Bio" }
-    var pickTeamPhoto: String { isFA ? "انتخاب عکس تیم" : "Set Team Photo" }
-    var saveTeam: String { isFA ? "ذخیره اطلاعات تیم" : "Save Team" }
-
-    var pickAvatar: String { isFA ? "تغییر عکس پروفایل" : "Change Avatar" }
-    var saveProfile: String { isFA ? "ذخیره پروفایل" : "Save Profile" }
-    var requestBlueTick: String { isFA ? "درخواست تیک آبی" : "Request Verified Badge" }
-    var blueTickRequested: String { isFA ? "درخواست تیک آبی ارسال شد" : "Verification Requested" }
-    var verifiedBadge: String { isFA ? "تایید شده" : "Verified" }
-
-    var pendingRequests: String { isFA ? "درخواست‌های در انتظار تایید" : "Pending Requests" }
-    var verificationRequests: String { isFA ? "درخواست‌های تیک آبی" : "Verification Requests" }
-    var approve: String { isFA ? "تایید" : "Approve" }
-    var reject: String { isFA ? "رد" : "Reject" }
-    var promoteAdmin: String { isFA ? "ارتقا به ادمین" : "Promote Admin" }
-    var demoteAdmin: String { isFA ? "عزل ادمین" : "Demote Admin" }
-    var setRank: String { isFA ? "ثبت رنک" : "Save Rank" }
-    var rankPlaceholder: String { isFA ? "رنک دلخواه" : "Custom rank" }
-    var ban: String { isFA ? "بن" : "Ban" }
-    var unban: String { isFA ? "رفع بن" : "Unban" }
-
-    var announcement: String { isFA ? "اطلاعیه" : "Notice" }
-    var sendAsAnnouncement: String { isFA ? "ارسال به عنوان اطلاعیه" : "Post as announcement" }
-    var lockChannel: String { isFA ? "بستن گپ برای اعضا" : "Lock for members" }
-    var unlockChannel: String { isFA ? "باز کردن گپ" : "Unlock chat" }
-    var channelLockedBanner: String {
-        isFA
-            ? "این کانال توسط ادمین قفل شده است؛ فقط ادمین و اونر می‌توانند پیام، عکس یا ویس بفرستند."
-            : "This channel is locked for members. Only admins and owner can post."
-    }
-    var newChannelTitle: String { isFA ? "نام کانال جدید" : "New channel name" }
-    var addAnnouncementChannel: String { isFA ? "افزودن کانال اطلاعیه" : "Add Notice Channel" }
-    var messagePlaceholder: String { isFA ? "پیام..." : "Message..." }
-    var send: String { isFA ? "ارسال" : "Send" }
-    var logout: String { isFA ? "خروج از حساب" : "Log Out" }
-    var darkMode: String { isFA ? "حالت تیره" : "Dark Mode" }
-    var bannedTitle: String { isFA ? "حساب شما مسدود شد" : "Account Banned" }
-    var bannedDesc: String { isFA ? "دسترسی شما توسط مدیریت محدود شده است." : "Access restricted by management." }
-}
-
 @MainActor
 final class VoiceRecorderManager: NSObject, ObservableObject {
     @Published var isRecording = false
@@ -187,36 +28,50 @@ final class VoiceRecorderManager: NSObject, ObservableObject {
         }
     }
 
-    private func startRecording() {
-        let session = AVAudioSession.sharedInstance()
-        session.requestRecordPermission { [weak self] granted in
-            Task { @MainActor in
-                guard let self, granted else { return }
-                do {
-                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-                    try session.setActive(true)
-                    let fileName = "voice_\(UUID().uuidString).m4a"
-                    let url = Self.voiceDirectory.appendingPathComponent(fileName)
-                    let settings: [String: Any] = [
-                        AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                        AVSampleRateKey: 24000,
-                        AVNumberOfChannelsKey: 1,
-                        AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
-                    ]
-                    let rec = try AVAudioRecorder(url: url, settings: settings)
-                    rec.record()
-                    self.recorder = rec
-                    self.currentFileName = fileName
-                    self.isRecording = true
-                    self.elapsed = 0
-                    self.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-                        Task { @MainActor in
-                            self?.elapsed += 0.2
-                        }
-                    }
-                } catch {
-                    self.isRecording = false
+    private func requestMicPermission(completion: @escaping @MainActor (Bool) -> Void) {
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission { granted in
+                Task { @MainActor in
+                    completion(granted)
                 }
+            }
+        } else {
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                Task { @MainActor in
+                    completion(granted)
+                }
+            }
+        }
+    }
+
+    private func startRecording() {
+        requestMicPermission { [weak self] granted in
+            guard let self, granted else { return }
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+                try session.setActive(true)
+                let fileName = "voice_\(UUID().uuidString).m4a"
+                let url = Self.voiceDirectory.appendingPathComponent(fileName)
+                let settings: [String: Any] = [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: 24000,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+                ]
+                let rec = try AVAudioRecorder(url: url, settings: settings)
+                rec.record()
+                self.recorder = rec
+                self.currentFileName = fileName
+                self.isRecording = true
+                self.elapsed = 0
+                self.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.elapsed += 0.2
+                    }
+                }
+            } catch {
+                self.isRecording = false
             }
         }
     }
