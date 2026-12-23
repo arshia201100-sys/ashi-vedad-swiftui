@@ -73,12 +73,14 @@ private struct TelegramTeamChatView: View {
             }
             .navigationTitle(store.currentTeam?.name ?? l10n.chatTab)
             .toolbar {
-                if store.isAdminOrOwner, let team = store.currentTeam, let ch = store.activeChannel {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            store.toggleChannelLock(teamId: team.id, channelId: ch.id)
-                        } label: {
-                            Image(systemName: ch.isLockedForMembers ? "lock.open.fill" : "lock.fill")
+                if store.isAdminOrOwner {
+                    if let team = store.currentTeam, let ch = store.activeChannel {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                store.toggleChannelLock(teamId: team.id, channelId: ch.id)
+                            } label: {
+                                Image(systemName: ch.isLockedForMembers ? "lock.open.fill" : "lock.fill")
+                            }
                         }
                     }
                 }
@@ -144,7 +146,8 @@ private struct TelegramTeamChatView: View {
 
     private func messageRow(_ msg: TeamMessage) -> some View {
         let sender = store.users.first(where: { $0.id == msg.senderId })
-        let isMe = store.currentUser?.id == msg.senderId
+        let currentUserId = store.currentUser?.id
+        let isMe = currentUserId == msg.senderId
 
         return HStack(alignment: .bottom, spacing: 8) {
             if !isMe {
@@ -218,15 +221,17 @@ private struct TelegramTeamChatView: View {
 
     private var composerBar: some View {
         VStack(spacing: 6) {
-            if store.isAdminOrOwner, let team = store.currentTeam, let ch = store.activeChannel {
-                HStack {
-                    Toggle(l10n.sendAsAnnouncement, isOn: $asAnnouncement)
+            if store.isAdminOrOwner {
+                if let team = store.currentTeam, let ch = store.activeChannel {
+                    HStack {
+                        Toggle(l10n.sendAsAnnouncement, isOn: $asAnnouncement)
+                            .font(.caption)
+                        Button(ch.isLockedForMembers ? l10n.unlockChannel : l10n.lockChannel) {
+                            store.toggleChannelLock(teamId: team.id, channelId: ch.id)
+                        }
                         .font(.caption)
-                    Button(ch.isLockedForMembers ? l10n.unlockChannel : l10n.lockChannel) {
-                        store.toggleChannelLock(teamId: team.id, channelId: ch.id)
+                        .buttonStyle(.bordered)
                     }
-                    .font(.caption)
-                    .buttonStyle(.bordered)
                 }
             }
 
@@ -268,9 +273,13 @@ private struct TeamMembersView: View {
     @EnvironmentObject private var store: AppStore
     private var l10n: L10n { store.l10n }
 
+    private var approvedUsers: [AppUser] {
+        store.users.filter { $0.status == .approved }
+    }
+
     var body: some View {
         NavigationStack {
-            List(store.users.filter { $0.status == .approved }) { user in
+            List(approvedUsers) { user in
                 HStack(spacing: 12) {
                     AvatarBubble(data: user.avatarData, title: user.displayName, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
